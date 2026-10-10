@@ -177,10 +177,7 @@ def receive_settings():
   return response
 
 
-@app.route("/download_report", methods=["GET"])
-def download_report():
 
-  return render_template("download_report.html")
 
 
 @app.route("/download_report/<task_id>", methods=["GET"])
@@ -498,6 +495,7 @@ def generate_report(settings, metrics, summary):
   Do not include questions anywhere in the output.
   Do not include recommendations anywhere in the output.
   Do not use Markdown formatting anywhere in the output.
+  Do not compare the number of file samples with the number of samples in the confusion matrix, because the confusion matrix is ​​based on test data only.
   """
 
   user_prompt = f"Settings: {settings}\nMetrics: {metrics}\nSummary: {summary}"

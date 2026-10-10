@@ -85,7 +85,6 @@
             <p class="ela-upload-note">CSV · Tabular ML · Your data stays part of this experiment</p>
         </section>
 
-        <!-- الواجهة الجديدة لاختيار التارجت والفيشرز باستخدام Checkboxes -->
         <div id="selection-container" style="display: none; max-width: 50rem; margin: 0 auto;" class="mt-4 ela-section ela-config-section">
             <div class="ela-section-heading">
                 <span class="ela-step">02</span>
@@ -155,6 +154,9 @@
             <input type="range" class="form-range" id="slider" min="5" max="95" value="20" step="5">
         </div>
 
+        <div class="progress" style="display: none;">
+            <div class="progress-bar progress-bar-striped" role="progressbar" style="width: 10%" aria-valuenow="10" aria-valuemin="0" aria-valuemax="100"></div>
+        </div>
         <div id="resultsContainer" class="container mt-5 ela-results-section" style="display: none;">
             <div class="ela-section-heading">
                 <span class="ela-step">05</span>
@@ -170,7 +172,6 @@
 
             <div class="row g-4 justify-content-center">
 
-                <!-- Metric 1 Card -->
                 <div class="col-md-6 text-center">
                     <div class="card shadow-sm border-0 p-3 ela-metric-card ela-primary-metric">
                         <div class="card-body">
@@ -187,7 +188,6 @@
                     </div>
                 </div>
 
-                <!-- Metric 2 Card -->
                 <div class="col-md-6 text-center">
                     <div class="card shadow-sm border-0 p-3 ela-metric-card">
                         <div class="card-body">
@@ -237,7 +237,7 @@
             </table>
         </div>
 
-        <div class="ela-export-section">
+        <div class="ela-export-section" style="display: none;">
             <div>
                 <p>06 · Export</p>
                 <h2>Take your experiment with you.</h2>
@@ -256,7 +256,7 @@
             </form>
         </div>
 
-        <div class="ela-export-section ela-download-section">
+        <div class="ela-export-section ela-download-section" style="display: none;">
             <div>
                 <p>07 · Download Model</p>
                 <h2>Use your trained model anywhere!</h2>
@@ -340,13 +340,12 @@ filename.addEventListener("change", function(event){
     reader.readAsText(file);
 });
 
-// عند تحديد المتغير المستهدف (Target)
 targetSelect.addEventListener("change", function() {
     let chosenTarget = this.value;
     setting.ta = chosenTarget;
     checkboxesContainer.innerHTML = "";
 
-    let defaultIgnoredCols = ["PassengerId", "Name", "Ticket", "Cabin"];
+    let defaultIgnoredCols = ["id"];
     setting.fe = [];
 
     allColumns.forEach(col => {
@@ -412,6 +411,19 @@ document.querySelector(".testtrainsplit").appendChild(trainButton);
 
 trainButton.onclick = function(){
     if (!selectedFile) return;
+    let progress = document.querySelector(".progress");
+    let progressBar = progress.querySelector(".progress-bar");
+    progress.style.display = "flex";
+    
+    let currentWidth = 10;
+    progressBar.style.width = currentWidth + "%";
+    
+    let progressInterval = setInterval(() => {
+        if (currentWidth < 90) {
+            currentWidth += 5;
+            progressBar.style.width = currentWidth + "%";
+        }
+    }, 800); 
 
     let formData = new FormData();
     formData.append("file", selectedFile);
@@ -423,66 +435,70 @@ trainButton.onclick = function(){
     })
     .then(response => response.json())
     .then(data => {
+        if (data.task_id) {
+            clearInterval(progressInterval);
+            progressBar.style.width = "100%";
+            taskId = data.task_id;
 
-        // حفظ معرف التجربة القادمة من Flask
-        taskId = data.task_id;
+            setTimeout(() => {
+                progress.style.display = "none";
+                document.querySelector(".ela-download-section").style.display = "block"
+                document.querySelector(".ela-export-section").style.display = "block"
+                document.querySelector("#resultsContainer").style.display = "block";
 
-        document.querySelector("#resultsContainer").style.display = "block";
+                if (data.r2 !== undefined) {
+                    updateCircle("#circle1", data.r2 * 100, "#198754");
+                    updateCircle("#circle2", 100, "#ffc107");
 
-        if (data.r2 !== undefined) {
+                    document.querySelector("#metric1Title").textContent = "R² Score";
+                    document.querySelector("#r2Value").textContent = data.r2.toFixed(4);
+                    document.querySelector("#metric1Desc").textContent = "Higher is better";
 
-            // تحديث الدوائر للـ Regression
-            updateCircle("#circle1", data.r2 * 100, "#198754");
-            updateCircle("#circle2", 100, "#ffc107");
+                    document.querySelector("#metric2Title").textContent = "MAE";
+                    document.querySelector("#rmseValue").textContent = data.mae.toFixed(4);
 
-            document.querySelector("#metric1Title").textContent = "R² Score";
-            document.querySelector("#r2Value").textContent = data.r2.toFixed(4);
-            document.querySelector("#metric1Desc").textContent = "Higher is better";
+                    document.querySelector(".conmat").style.display = "none";
+                    document.querySelector("#metric2Desc").textContent = "Lower is better";
+                }
+                else if (data.accuracy !== undefined) {
+                    updateCircle("#circle1", data.accuracy * 100, "#198754");
+                    updateCircle("#circle2", data.f1 * 100, "#0d6efd");
 
-            document.querySelector("#metric2Title").textContent = "MAE";
-            document.querySelector("#rmseValue").textContent = data.mae.toFixed(4);
+                    document.querySelector("#metric1Title").textContent = "Accuracy";
+                    document.querySelector("#r2Value").textContent = (data.accuracy * 100).toFixed(1) + "%";
+                    document.querySelector("#metric1Desc").textContent = "Higher is better";
 
-            document.querySelector(".conmat").style.display = "none";
-            document.querySelector("#metric2Desc").textContent = "Lower is better";
+                    document.querySelector("#metric2Title").textContent = "F1 Score";
+                    document.querySelector("#rmseValue").textContent = data.f1.toFixed(4);
+                    document.querySelector("#metric2Desc").textContent = "Higher is better";
+
+                    document.querySelector(".conmat").style.display = "block";
+
+                    if (data.confusion_matrix && data.confusion_matrix.length > 0) {
+                        let TN = data.confusion_matrix[0][0];
+                        let FP = data.confusion_matrix[0][1] !== undefined ? data.confusion_matrix[0][1] : 0;
+                        let FN = data.confusion_matrix[1] ? data.confusion_matrix[1][0] : 0;
+                        let TP = data.confusion_matrix[1] ? data.confusion_matrix[1][1] : 0;
+
+                        document.querySelector(".tn").textContent = TN;
+                        document.querySelector(".fp").textContent = FP;
+                        document.querySelector(".fn").textContent = FN;
+                        document.querySelector(".tp").textContent = TP;
+                    }
+                }
+
+                document.querySelector("#download_report").style.display = "block";
+                document.querySelector("#download_model_btn").style.display = "block";
+            }, 400);
         }
-
-        else if (data.accuracy !== undefined) {
-
-            // تحديث الدوائر للـ Classification
-            updateCircle("#circle1", data.accuracy * 100, "#198754");
-            updateCircle("#circle2", data.f1 * 100, "#0d6efd");
-
-            document.querySelector("#metric1Title").textContent = "Accuracy";
-            document.querySelector("#r2Value").textContent = (data.accuracy * 100).toFixed(1) + "%";
-            document.querySelector("#metric1Desc").textContent = "Higher is better";
-
-            document.querySelector("#metric2Title").textContent = "F1 Score";
-            document.querySelector("#rmseValue").textContent = data.f1.toFixed(4);
-            document.querySelector("#metric2Desc").textContent = "Higher is better";
-
-            document.querySelector(".conmat").style.display = "block";
-
-            if (data.confusion_matrix && data.confusion_matrix.length > 0) {
-                let TN = data.confusion_matrix[0][0];
-                let FP = data.confusion_matrix[0][1] !== undefined ? data.confusion_matrix[0][1] : 0;
-                let FN = data.confusion_matrix[1] ? data.confusion_matrix[1][0] : 0;
-                let TP = data.confusion_matrix[1] ? data.confusion_matrix[1][1] : 0;
-
-                document.querySelector(".tn").textContent = TN;
-                document.querySelector(".fp").textContent = FP;
-                document.querySelector(".fn").textContent = FN;
-                document.querySelector(".tp").textContent = TP;
-            }
-        }
-
-        document.querySelector("#download_report").style.display = "block";
-        document.querySelector("#download_model_btn").style.display = "block";
-
+    })
+    .catch(error => {
+        clearInterval(progressInterval);
+        progress.style.display = "none";
+        console.error("Error during training:", error);
     });
 };
 
-
-// تحميل الـ Report باستخدام taskId
 document.querySelector("#reportForm").addEventListener("submit", function(event) {
     event.preventDefault();
 
@@ -494,7 +510,6 @@ document.querySelector("#reportForm").addEventListener("submit", function(event)
 });
 
 
-// تحميل الـ Model باستخدام taskId
 document.querySelector("#modelForm").addEventListener("submit", function(event) {
     event.preventDefault();
 
@@ -598,4 +613,3 @@ Darkmode.addEventListener("click", function () {
 });
 </script>
 </html>
-
